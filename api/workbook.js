@@ -101,7 +101,8 @@ module.exports = async (req,res) => {
     if (!Array.isArray(changes) || changes.length>500 || changes.some(change=>!change || typeof change!=='object' || !book.sheets.includes(change.sheet))) {
       throw fail(400,'Los cambios enviados para esta guía no son válidos.');
     }
-    if (rowOperation !== undefined && (!rowOperation || !book.sheets.includes(rowOperation.sheet) || !['insert','delete'].includes(rowOperation.action) || !Number.isInteger(rowOperation.row) || rowOperation.row < 10)) {
+    const rows = rowOperation && (rowOperation.rows ?? [rowOperation.row]);
+    if (rowOperation !== undefined && (!rowOperation || !book.sheets.includes(rowOperation.sheet) || !['insert','delete'].includes(rowOperation.action) || !Array.isArray(rows) || rows.length < 1 || rows.length > 50 || new Set(rows).size !== rows.length || rows.some(number=>!Number.isInteger(number) || number < 10 || number > 1048576))) {
       throw fail(400,'Selecciona una fila del cuerpo de la guía a partir de la fila 10.');
     }
     if (maskHeader && changes.length) {
@@ -129,7 +130,11 @@ module.exports = async (req,res) => {
     }
     if (!selected && !rowOperation && !changes.length) throw fail(400,'No hay cambios para guardar.');
     let output=changes.length ? book.apply(changes) : bytes;
-    if (rowOperation) output=shiftWorkbookRows(output,rowOperation);
+    if (rowOperation) {
+      for (const number of [...rows].sort((a,b)=>b-a)) {
+        output=shiftWorkbookRows(output,{sheet:rowOperation.sheet,action:rowOperation.action,row:number});
+      }
+    }
     if (changes.length || rowOperation) output=clearPreviousSignatures(recalculate(output));
     if (!row.draft_object_path) {
       const latest=await library.item(item.id);

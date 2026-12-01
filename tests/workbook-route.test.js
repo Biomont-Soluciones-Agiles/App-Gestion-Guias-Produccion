@@ -71,6 +71,18 @@ test('la edición de filas por un Responsable se guarda únicamente como borrado
   assert.equal(removed.statusCode,200,JSON.stringify(removed.body));
   assert.equal(XLSX.read(versions.get(request.draft_object_path),{type:'buffer'}).Sheets.Envasado.E14.v,2.5);
   assert.equal(saves,2);
+  const inserted=await call('POST',{revision:removed.body.revision,rowOperation:{sheet:'Envasado',action:'insert',rows:[14,15]}});
+  assert.equal(inserted.statusCode,200,JSON.stringify(inserted.body));
+  const combined=XLSX.read(versions.get(request.draft_object_path),{type:'buffer'}).Sheets.Envasado;
+  assert.equal(combined.E15.v,2.5);
+  assert.equal(combined.E17.v,12.5);
+  const rejected=await call('POST',{revision:inserted.body.revision,rowOperation:{sheet:'Envasado',action:'delete',rows:[14,14]}});
+  assert.equal(rejected.statusCode,400);
+  assert.equal(saves,3);
+  const cleared=await call('POST',{revision:inserted.body.revision,rowOperation:{sheet:'Envasado',action:'delete',rows:[14,16]}});
+  assert.equal(cleared.statusCode,200,JSON.stringify(cleared.body));
+  assert.equal(XLSX.read(versions.get(request.draft_object_path),{type:'buffer'}).Sheets.Envasado.E14.v,2.5);
+  assert.equal(saves,4);
   request={...request,workflow_stage:'PENDIENTE_JEFATURA'};
   assert.equal((await call('POST',{...body,revision:removed.body.revision})).statusCode,403);
 });

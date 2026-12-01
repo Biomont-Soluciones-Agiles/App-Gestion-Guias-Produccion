@@ -22,7 +22,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
   const [book,setBook] = useState(null);
   const [sheet,setSheet] = useState('');
   const [reload,setReload] = useState(0);
-  const [selectedRow,setSelectedRow] = useState(null);
+  const [selectedRows,setSelectedRows] = useState([]);
 
   const [changes,setChanges] = useState({});
   const [busy,setBusy] = useState(false);
@@ -31,7 +31,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
   useEffect(() => {
     const controller = new AbortController();
     setBook(null);
-    setSelectedRow(null);
+    setSelectedRows([]);
     setError('');
     workbookRequest(data.dbId, {...(editable ? {edit:'1',sheet} : {sheet}),...(data.guideId ? {guideId:data.guideId} : {})}, {signal:controller.signal})
       .then(result => {if (!controller.signal.aborted) setBook(result);})
@@ -87,7 +87,8 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
         setChanges({});
         onSaved?.(itemId);
         if (rowOperation) {
-          setNotice(rowOperation.action==='insert' ? 'Fila insertada en el borrador.' : 'Fila eliminada del borrador.');
+          setSelectedRows([]);
+          setNotice(rowOperation.action==='insert' ? 'Filas insertadas en el borrador.' : 'Filas eliminadas del borrador.');
           try {
             setBook(await workbookRequest(data.dbId,{...guideParams,edit:'1',sheet:book.sheet.name}));
           } catch {
@@ -104,10 +105,14 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
     finally {setBusy(false);}
   }
 
-  function editRow(action, row) {
-    if (!rowEditing || busy || pending.length || row===null || row<firstEditableRow) return;
-    if (action==='delete' && !window.confirm(`¿Eliminar la fila ${row} y su contenido del borrador?`)) return;
-    save(false,{sheet:book.sheet.name,action,row});
+  function editRow(action) {
+    if (!rowEditing || busy || pending.length || !selectedRows.length) return;
+    if (action==='delete' && !window.confirm(`¿Eliminar ${selectedRows.length===1?'la fila seleccionada':'las '+selectedRows.length+' filas seleccionadas'} y su contenido del borrador?`)) return;
+    save(false,{sheet:book.sheet.name,action,rows:selectedRows});
+  }
+
+  function selectRow(row) {
+    setSelectedRows(current=>current.includes(row) ? current.filter(value=>value!==row) : current.length<50 ? [...current,row] : current);
   }
 
   return <div role="dialog" aria-modal="true" aria-label={data.guide} className="fixed inset-0 z-[60] bg-slate-950/60 p-2 sm:p-4">
@@ -125,16 +130,16 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
       {editable && batch && <label className="flex items-center gap-3 border-b bg-slate-50 px-5 py-2 text-sm font-medium text-slate-700">Tamaño de lote <input aria-label="Tamaño de lote" inputMode="decimal" disabled={busy} value={changes['batch:G4']?.value ?? batch.value} onChange={event=>changeBatch(event.target.value)} className="w-36 rounded border bg-white px-2 py-1" /><span className="text-xs font-normal text-slate-500">Se actualiza al guardar.</span></label>}
       {book ? editable ? <>
         {rowEditing && <div className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-5 py-2 text-sm" aria-label="Edición de filas">
-          <button type="button" disabled={busy || selectedRow===null || pending.length>0}
-            onClick={()=>editRow('insert',selectedRow)} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-50">Insertar fila arriba</button>
-          <button type="button" disabled={busy || selectedRow===null || pending.length>0}
-            onClick={()=>editRow('delete',selectedRow)} className="rounded border border-red-200 bg-white px-3 py-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50">Eliminar fila</button>
+          <button type="button" disabled={busy || !selectedRows.length || pending.length>0}
+            onClick={()=>editRow('insert')} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-50">Insertar filas arriba</button>
+          <button type="button" disabled={busy || !selectedRows.length || pending.length>0}
+            onClick={()=>editRow('delete')} className="rounded border border-red-200 bg-white px-3 py-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50">Eliminar filas</button>
           <span aria-live="polite" className="text-xs text-slate-600">
-            {pending.length ? 'Guarda los cambios pendientes antes de editar filas.' : selectedRow===null ? 'Selecciona el número de una fila a partir de la 10.' : `Fila ${selectedRow} seleccionada`}
+            {pending.length ? 'Guarda los cambios pendientes antes de editar filas.' : !selectedRows.length ? 'Selecciona una o varias filas a partir de la 10.' : `${selectedRows.length} ${selectedRows.length===1?'fila seleccionada':'filas seleccionadas'} (máximo 50)`}
           </span>
         </div>}
         <WorksheetGrid key={book.sheet.name} sheet={displayedSheet} changes={changes} onChange={change} onImageChange={changeImage}
-          busy={busy} selectedRow={selectedRow} onSelectRow={rowEditing ? setSelectedRow : undefined} firstEditableRow={firstEditableRow}/>
+          busy={busy} selectedRows={selectedRows} onSelectRow={rowEditing ? selectRow : undefined} firstEditableRow={firstEditableRow}/>
         <div className="flex flex-wrap items-center gap-1 border-t bg-slate-50 px-3 py-1.5">
           {book.sheets.map(name=><button key={name} aria-pressed={name===book.sheet.name} disabled={busy || pending.length>0}
             onClick={()=>{setSheet(name);setNotice('');}} className={'rounded px-3 py-1 text-sm '+(name===book.sheet.name?'bg-white font-bold text-emerald-800 shadow':'text-slate-600')}>{name}</button>)}

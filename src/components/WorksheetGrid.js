@@ -41,7 +41,7 @@ function layout(sheet) {
 }
 const inside=(range,r,c)=>range.start.row<=r && range.end.row>=r && range.start.col<=c && range.end.col>=c;
 
-export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy,readOnly=false,marks={},selectedRow,onSelectRow,firstEditableRow}) {
+export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy,readOnly=false,marks={},selectedRows=[],onSelectRow,firstEditableRow}) {
   const pane=useRef(null),input=useRef(null);
   const [active,setActive]=useState('');
   const [viewport,setViewport]=useState({left:0,top:0,width:1200,height:700});
@@ -111,7 +111,7 @@ export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy
         if (!onSelectRow || row<firstEditableRow) {
           return <div key={row} className={baseClass+" bg-slate-100 text-slate-600"} style={style}>{row}</div>;
         }
-        const selected=row===selectedRow;
+        const selected=selectedRows.includes(row);
         return <button key={row} type="button" style={style} disabled={busy}
           aria-label={`Seleccionar fila ${row}`} aria-pressed={selected}
           className={baseClass+(selected ? ' bg-blue-100 font-semibold text-blue-800' : ' bg-slate-100 text-slate-600 hover:bg-blue-50')}
