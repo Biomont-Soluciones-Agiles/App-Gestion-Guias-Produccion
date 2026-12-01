@@ -5,10 +5,12 @@ const {getRequest, canEdit, commit, fail} = require('../lib/request-state');
 const {readDraft,writeDraft,deleteDraft} = require('../lib/draft-storage');
 const {hasSignatureAccess} = require('../lib/signature-access');
 const {openWorkbook} = require('../lib/workbook');
+const {shiftWorkbookRows} = require('../lib/workbook-rows');
 const {recalculate} = require('../lib/recalculate');
 const {decorateRouteWorkbook} = require('../lib/route-workbook');
 const {clearPreviousSignatures} = require('../lib/clear-previous-signatures');
 const {listComboGuides}=require('../lib/combo-guides');
+const {maskGuideHeader,hasGuideHeader,batchField}=require('../lib/mask-guide-header');
 
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','private, no-store');
@@ -26,6 +28,7 @@ module.exports = async (req,res) => {
     const row=selected?{...parent,...selected,id:parent.id,workflow_stage:parent.workflow_stage,workflow_events:parent.workflow_events}:parent;
     if (!row.sharepoint_item_id) throw fail(404,'La solicitud carece de archivo de SharePoint.');
     const comparing=req.query.compare==='1';
+    const maskHeader=hasRole(user,'Responsable') && !hasRole(user,'ASC') && !hasRole(user,'Jefatura');
     if (comparing && !hasRole(user,'Jefatura') && !(hasRole(user,'ASC') && parent.workflow_stage === 'PENDIENTE_ASC_TECNICA')) throw fail(403,'No tienes acceso a la comparación en esta etapa.');
     const editing=req.method==='POST' || req.query.edit==='1';
     if (editing && !canEdit(user,row)) throw fail(403,'La edición está cerrada para esta solicitud o este usuario.');
@@ -62,7 +65,11 @@ module.exports = async (req,res) => {
       if (!before.sheets.includes(name) || !after.sheets.includes(name)) throw fail(422,'La hoja no está disponible en ambas versiones.');
       return res.json({referenceIsCurrentCatalog:!row.baseline_object_path && !match,sheets:after.sheets.filter(n=>before.sheets.includes(n)),before:before.inspect(name),after:after.inspect(name)});
     }
-    if (!editing && !row.draft_object_path) return res.json({webUrl});
+    if (!editing && !row.draft_object_path && !maskHeader) return res.json({webUrl});
+    if (!editing && !row.draft_object_path && maskHeader) {
+      const source=openWorkbook(await library.contents(item.id));
+      return res.json({sheets:source.sheets,sheet:maskGuideHeader(source.inspect(req.query.sheet || source.sheets[0]))});
+    }
     if (!editing && row.draft_object_path) {
       let bytes=await readDraft(row.draft_object_path);
       if(row.workflow_stage==='APROBADA_TECNICA') {
@@ -73,7 +80,8 @@ module.exports = async (req,res) => {
         if(route && route.step!=='Publicada') bytes=await decorateRouteWorkbook(bytes,route.guide_signature_members);
       }
       const saved=openWorkbook(bytes);
-      return res.json({sheets:saved.sheets,sheet:saved.inspect(req.query.sheet || saved.sheets[0])});
+      const sheet=saved.inspect(req.query.sheet || saved.sheets[0]);
+      return res.json({sheets:saved.sheets,sheet:maskHeader ? maskGuideHeader(sheet) : sheet});
     }
     if (item.size > 12 * 1024 * 1024) throw fail(413,'El libro excede el límite de edición de 12 MB.');
     const bytes=row.draft_object_path ? await readDraft(row.draft_object_path) : await library.contents(item.id);
@@ -82,12 +90,47 @@ module.exports = async (req,res) => {
     if (!book.sheets.length) throw fail(422,'El libro carece de hojas visibles compatibles.');
     if (req.method==='GET') {
       const sheet=book.inspect(req.query.sheet || book.sheets[0]);
-      if (Buffer.byteLength(JSON.stringify(sheet))>3500000) throw fail(413,'La hoja excede el tamaño de edición admitido.');
-      return res.json({revision,itemId:item.id,webUrl,sheets:book.sheets,sheet});
+      const visibleSheet=maskHeader ? maskGuideHeader(sheet) : sheet;
+      if (Buffer.byteLength(JSON.stringify(visibleSheet))>3500000) throw fail(413,'La hoja excede el tamaño de edición admitido.');
+      const batch=maskHeader ? batchField(book.inspect(book.sheets[0])) : null;
+      return res.json({revision,itemId:item.id,...(!maskHeader ? {webUrl} : {}),...(batch ? {batch} : {}),sheets:book.sheets,sheet:visibleSheet,rowEditing:!sheet.protected});
     }
     if (req.body?.revision!==revision) throw fail(409,'La guía cambió. Vuelve a abrirla antes de guardar.');
-    const hasChanges=Array.isArray(req.body?.changes) && req.body.changes.length>0;
-    const output=selected && !hasChanges ? bytes : clearPreviousSignatures(recalculate(book.apply(req.body.changes)));
+    const {rowOperation} = req.body;
+    let changes=req.body.changes ?? [];
+    if (!Array.isArray(changes) || changes.length>500 || changes.some(change=>!change || typeof change!=='object' || !book.sheets.includes(change.sheet))) {
+      throw fail(400,'Los cambios enviados para esta guía no son válidos.');
+    }
+    if (rowOperation !== undefined && (!rowOperation || !book.sheets.includes(rowOperation.sheet) || !['insert','delete'].includes(rowOperation.action) || !Number.isInteger(rowOperation.row) || rowOperation.row < 10)) {
+      throw fail(400,'Selecciona una fila del cuerpo de la guía a partir de la fila 10.');
+    }
+    if (maskHeader && changes.length) {
+      const batch=batchField(book.inspect(book.sheets[0]));
+      const inspected=new Map();
+      changes=changes.map(change=>{
+        if (change.type==='batch') {
+          if (!batch || change.sheet!==batch.sheet || change.address!=='G4' || typeof change.value!=='string' || !/^\d+(?:\.\d+)?$/.test(change.value) || Number(change.value)<=0 || !Number.isFinite(Number(change.value))) throw fail(400,'Introduce un tamaño de lote numérico mayor que cero.');
+          return {...change,type:'number'};
+        }
+        if (!inspected.has(change.sheet)) inspected.set(change.sheet,book.inspect(change.sheet));
+        const sheet=inspected.get(change.sheet);
+        if (!hasGuideHeader(sheet)) return change;
+        if (change.type==='image') {
+          const image=sheet.images.find(i=>i.id===change.id);
+          if (image && image.from.row<=8 && image.from.col<=11) throw fail(403,'El encabezado no puede modificarse.');
+          if (change.action==='move' && change.from?.row<=8 && change.from?.col<=11) throw fail(403,'El encabezado no puede modificarse.');
+        } else {
+          const match=/^([A-Z]{1,3})(\d+)$/.exec(change.address || '');
+          const col=match && [...match[1]].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
+          if (match && Number(match[2])<=8 && col<=11) throw fail(403,'El encabezado no puede modificarse.');
+        }
+        return change;
+      });
+    }
+    if (!selected && !rowOperation && !changes.length) throw fail(400,'No hay cambios para guardar.');
+    let output=changes.length ? book.apply(changes) : bytes;
+    if (rowOperation) output=shiftWorkbookRows(output,rowOperation);
+    if (changes.length || rowOperation) output=clearPreviousSignatures(recalculate(output));
     if (!row.draft_object_path) {
       const latest=await library.item(item.id);
       if (latest.eTag!==item.eTag) throw fail(409,'El Excel cambió en SharePoint. Vuelve a abrirlo.');

@@ -1,6 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import WorksheetGrid from './WorksheetGrid';
 
+const firstEditableRow = 10;
+
 async function workbookRequest(id, params, options) {
   const query = new URLSearchParams({id, ...params});
   const response = await fetch('/api/workbook?' + query, {cache:'no-store', ...options});
@@ -20,6 +22,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
   const [book,setBook] = useState(null);
   const [sheet,setSheet] = useState('');
   const [reload,setReload] = useState(0);
+  const [selectedRow,setSelectedRow] = useState(null);
 
   const [changes,setChanges] = useState({});
   const [busy,setBusy] = useState(false);
@@ -28,6 +31,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
   useEffect(() => {
     const controller = new AbortController();
     setBook(null);
+    setSelectedRow(null);
     setError('');
     workbookRequest(data.dbId, {...(editable ? {edit:'1',sheet} : {sheet}),...(data.guideId ? {guideId:data.guideId} : {})}, {signal:controller.signal})
       .then(result => {if (!controller.signal.aborted) setBook(result);})
@@ -35,6 +39,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
     return () => controller.abort();
   },[data.dbId,data.guideId,editable,sheet,reload]);
   const pending = Object.values(changes);
+  const rowEditing = editable && book?.rowEditing && !book.sheet.protected;
   function change(address,cell,value) {
     setNotice('');
     setChanges(current => {
@@ -51,20 +56,56 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
     setNotice('');
     setChanges(current=>({...current,['image:'+id]:{sheet:book.sheet.name,type:'image',id,...patch}}));
   }
-  async function save(submit) {
-    setBusy(true); setError('');
+  function changeBatch(value) {
+    setNotice('');
+    setChanges(current=>{
+      const next={...current};
+      if(value===book.batch.value) delete next['batch:G4'];
+      else next['batch:G4']={sheet:book.batch.sheet,address:'G4',value,type:'batch'};
+      return next;
+    });
+  }
+  async function save(submit, rowOperation) {
+    if (busy || !book) return;
+    setBusy(true); setError(''); setNotice('');
     try {
       let itemId=book.itemId;
-      if (pending.length || data.guideId) {
-        const result=await workbookRequest(data.dbId,data.guideId ? {guideId:data.guideId} : {}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:book.revision,changes:pending.map(c=>c.type==='number'?{...c,value:c.value.replace(',','.')}:c)})});
+      const guideParams=data.guideId ? {guideId:data.guideId} : {};
+      if (pending.length || data.guideId || rowOperation) {
+        const result=await workbookRequest(data.dbId,guideParams, {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            revision:book.revision,
+            changes:pending.map(c=>['number','batch'].includes(c.type)?{...c,value:c.value.replace(',','.')}:c),
+            ...(rowOperation ? {rowOperation} : {})
+          })
+        });
         itemId=result.itemId;
-        setChanges({}); onSaved(itemId);
-        setNotice('Cambios guardados.');
-        setReload(n=>n+1);
+        setChanges({});
+        onSaved?.(itemId);
+        if (rowOperation) {
+          setNotice(rowOperation.action==='insert' ? 'Fila insertada en el borrador.' : 'Fila eliminada del borrador.');
+          try {
+            setBook(await workbookRequest(data.dbId,{...guideParams,edit:'1',sheet:book.sheet.name}));
+          } catch {
+            setBook(null);
+            setError('El cambio se guardó, pero no se pudo actualizar la vista de la hoja.');
+          }
+        } else {
+          setNotice('Cambios guardados.');
+          setReload(n=>n+1);
+        }
       }
       if (submit) await onSubmit(itemId);
     } catch(e) {setError(e.message);}
     finally {setBusy(false);}
+  }
+
+  function editRow(action, row) {
+    if (!rowEditing || busy || pending.length || row===null || row<firstEditableRow) return;
+    if (action==='delete' && !window.confirm(`¿Eliminar la fila ${row} y su contenido del borrador?`)) return;
+    save(false,{sheet:book.sheet.name,action,row});
   }
 
   return <div role="dialog" aria-modal="true" aria-label={data.guide} className="fixed inset-0 z-[60] bg-slate-950/60 p-2 sm:p-4">
@@ -79,8 +120,19 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
       </header>
       {error && <div role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error} {!book && <button className="underline" onClick={()=>setReload(n=>n+1)}>Reintentar</button>}</div>}
       {notice && <p role="status" className="bg-emerald-50 px-5 py-2 text-sm text-emerald-800">{notice}</p>}
+      {editable && book?.batch && <label className="flex items-center gap-3 border-b bg-slate-50 px-5 py-2 text-sm font-medium text-slate-700">Tamaño de lote <input aria-label="Tamaño de lote" inputMode="decimal" disabled={busy} value={changes['batch:G4']?.value ?? book.batch.value} onChange={event=>changeBatch(event.target.value)} className="w-36 rounded border bg-white px-2 py-1" /><span className="text-xs font-normal text-slate-500">Se actualiza al guardar.</span></label>}
       {book ? editable ? <>
-        <WorksheetGrid key={book.sheet.name} sheet={book.sheet} changes={changes} onChange={change} onImageChange={changeImage} busy={busy}/>
+        {rowEditing && <div className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-5 py-2 text-sm" aria-label="Edición de filas">
+          <button type="button" disabled={busy || selectedRow===null || pending.length>0}
+            onClick={()=>editRow('insert',selectedRow)} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-50">Insertar fila arriba</button>
+          <button type="button" disabled={busy || selectedRow===null || pending.length>0}
+            onClick={()=>editRow('delete',selectedRow)} className="rounded border border-red-200 bg-white px-3 py-1.5 text-red-700 hover:bg-red-50 disabled:opacity-50">Eliminar fila</button>
+          <span aria-live="polite" className="text-xs text-slate-600">
+            {pending.length ? 'Guarda los cambios pendientes antes de editar filas.' : selectedRow===null ? 'Selecciona el número de una fila a partir de la 10.' : `Fila ${selectedRow} seleccionada`}
+          </span>
+        </div>}
+        <WorksheetGrid key={book.sheet.name} sheet={book.sheet} changes={changes} onChange={change} onImageChange={changeImage}
+          busy={busy} selectedRow={selectedRow} onSelectRow={rowEditing ? setSelectedRow : undefined} firstEditableRow={firstEditableRow}/>
         <div className="flex flex-wrap items-center gap-1 border-t bg-slate-50 px-3 py-1.5">
           {book.sheets.map(name=><button key={name} aria-pressed={name===book.sheet.name} disabled={busy || pending.length>0}
             onClick={()=>{setSheet(name);setNotice('');}} className={'rounded px-3 py-1 text-sm '+(name===book.sheet.name?'bg-white font-bold text-emerald-800 shadow':'text-slate-600')}>{name}</button>)}

@@ -54,3 +54,61 @@ test('guarda una guía del combo sin enviar las demás a Jefatura',async()=>{
     expect(onSaved).toHaveBeenCalledWith('archivo');
   } finally {await act(async()=>root.unmount());host.remove();global.fetch=previousFetch;}
 });
+
+test('selecciona una fila del cuerpo, cancela el borrado y guarda la inserción en el borrador',async()=>{
+  global.IS_REACT_ACT_ENVIRONMENT=true;
+  global.ResizeObserver=class {observe(){} disconnect(){}};
+  const host=document.createElement('div');
+  document.body.appendChild(host);
+  const root=createRoot(host);
+  Object.defineProperty(HTMLElement.prototype,'clientWidth',{configurable:true,get:()=>800});
+  Object.defineProperty(HTMLElement.prototype,'clientHeight',{configurable:true,get:()=>500});
+  const makeSheet=(row,address)=>({
+    name:'Envasado',styles:[],defaultWidth:70,defaultHeight:20,rows:[],columns:[],images:[],merges:[],formulaRanges:[],
+    cells:[{address,row,col:2,value:'Detalle',display:'Detalle',textual:true}]
+  });
+  const previousFetch=global.fetch,onSaved=jest.fn();
+  let inserted=false;
+  global.fetch=jest.fn(async(url,opts)=>({
+    ok:true,
+    json:async()=>{
+      if (opts.method==='POST') {
+        inserted=true;
+        return {itemId:'borrador'};
+      }
+      return {revision:inserted?'r2':'r1',itemId:'borrador',rowEditing:true,
+        sheet:inserted?makeSheet(11,'B11'):makeSheet(10,'B10'),sheets:['Envasado']};
+    }
+  }));
+  const confirm=jest.spyOn(window,'confirm').mockReturnValue(false);
+  const button=label=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);
+  try {
+    await act(async()=>root.render(<GuideViewer data={{dbId:'solicitud',guide:'Guía.xlsx'}} editable onSaved={onSaved}/>));
+    expect(host.querySelector('[aria-label="Seleccionar fila 9"]')).toBeNull();
+    expect(button('Insertar fila arriba').disabled).toBe(true);
+    await act(async()=>host.querySelector('[aria-label="B10"]').click());
+    const input=host.querySelector('textarea');
+    await act(async()=>{input.value='Pendiente';Simulate.change(input);});
+    await act(async()=>host.querySelector('[aria-label="Seleccionar fila 10"]').click());
+    expect(button('Insertar fila arriba').disabled).toBe(true);
+    await act(async()=>host.querySelector('[aria-label="B10"]').click());
+    const pending=host.querySelector('textarea');
+    await act(async()=>{pending.value='Detalle';Simulate.change(pending);});
+    await act(async()=>host.querySelector('[aria-label="Seleccionar fila 10"]').click());
+    expect(host.querySelector('[aria-label="Seleccionar fila 10"]').getAttribute('aria-pressed')).toBe('true');
+    await act(async()=>button('Eliminar fila').click());
+    expect(confirm).toHaveBeenCalledWith('¿Eliminar la fila 10 y su contenido del borrador?');
+    expect(global.fetch.mock.calls.some(([,opts])=>opts.method==='POST')).toBe(false);
+    await act(async()=>button('Insertar fila arriba').click());
+    const [,post]=global.fetch.mock.calls.find(([,opts])=>opts.method==='POST');
+    expect(JSON.parse(post.body)).toEqual({revision:'r1',changes:[],rowOperation:{sheet:'Envasado',action:'insert',row:10}});
+    expect(global.fetch.mock.calls.at(-1)[0]).toContain('sheet=Envasado');
+    expect(host.querySelector('[aria-label="B11"]').textContent).toBe('Detalle');
+    expect(onSaved).toHaveBeenCalledWith('borrador');
+  } finally {
+    await act(async()=>root.unmount());
+    host.remove();
+    global.fetch=previousFetch;
+    confirm.mockRestore();
+  }
+});

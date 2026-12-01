@@ -41,7 +41,7 @@ function layout(sheet) {
 }
 const inside=(range,r,c)=>range.start.row<=r && range.end.row>=r && range.start.col<=c && range.end.col>=c;
 
-export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy,readOnly=false,marks={}}) {
+export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy,readOnly=false,marks={},selectedRow,onSelectRow,firstEditableRow}) {
   const pane=useRef(null),input=useRef(null);
   const [active,setActive]=useState('');
   const [viewport,setViewport]=useState({left:0,top:0,width:1200,height:700});
@@ -64,7 +64,7 @@ export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy
     const address=columnName(c)+r;
     if(tiles.has(address)) return;
     const cell=cells.get(address), draft=changes[address];
-    const locked=readOnly || sheet.protected || cell?.locked || sheet.formulaRanges.some(f=>inside(f,r,c));
+    const locked=readOnly || sheet.protected || (sheet.headerMasked && r<=8 && c<=11) || cell?.locked || sheet.formulaRanges.some(f=>inside(f,r,c));
     const selected=active===address && !locked && !busy;
     const style={position:'absolute',left:x[c-1]+44,top:y[r-1]+24,width:x[merge?.end.col || c]-x[c-1],
       height:y[merge?.end.row || r]-y[r-1],border:sheet.gridLines?'1px solid #e2e8f0':undefined,
@@ -104,9 +104,21 @@ export default function WorksheetGrid({sheet,changes,onChange,onImageChange,busy
           disabled={busy || readOnly || sheet.protected} selected={selected} onSelect={()=>setActive('image:'+image.id)}
           onChange={patch=>onImageChange(image.id,patch)} onDeselect={()=>setActive('')}/>;
       })}
-      {cols.map(c=><div key={c} className="absolute border bg-slate-100 text-center text-xs text-slate-600" style={{top:viewport.top,left:44+x[c-1],width:x[c]-x[c-1],height:24}}>{columnName(c)}</div>)}
-      {rows.map(r=><div key={r} className="absolute border bg-slate-100 text-center text-xs text-slate-600" style={{left:viewport.left,top:24+y[r-1],height:y[r]-y[r-1],width:44}}>{r}</div>)}
-      <div className="absolute border bg-slate-100" style={{left:viewport.left,top:viewport.top,width:44,height:24}}/>
+      {sheet.headerMasked && <div aria-label="Encabezado reservado" className="absolute z-10 flex items-center justify-center border border-slate-200 bg-white text-sm text-slate-500" style={{left:44,top:24,width:x[11],height:y[8]}}>Encabezado reservado</div>}
+      {rows.map(row=>{
+        const style={left:viewport.left,top:24+y[row-1],height:y[row]-y[row-1],width:44};
+        const baseClass="absolute z-20 border text-center text-xs";
+        if (!onSelectRow || row<firstEditableRow) {
+          return <div key={row} className={baseClass+" bg-slate-100 text-slate-600"} style={style}>{row}</div>;
+        }
+        const selected=row===selectedRow;
+        return <button key={row} type="button" style={style} disabled={busy}
+          aria-label={`Seleccionar fila ${row}`} aria-pressed={selected}
+          className={baseClass+(selected ? ' bg-blue-100 font-semibold text-blue-800' : ' bg-slate-100 text-slate-600 hover:bg-blue-50')}
+          onClick={()=>{setActive('');onSelectRow(row);}}>{row}</button>;
+      })}
+      {cols.map(c=><div key={c} className="absolute z-20 border bg-slate-100 text-center text-xs text-slate-600" style={{top:viewport.top,left:44+x[c-1],width:x[c]-x[c-1],height:24}}>{columnName(c)}</div>)}
+      <div className="absolute z-30 border bg-slate-100" style={{left:viewport.left,top:viewport.top,width:44,height:24}}/>
     </div>
   </div>;
 }
