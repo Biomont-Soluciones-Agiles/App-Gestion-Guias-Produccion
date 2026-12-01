@@ -75,8 +75,8 @@ export default function ApplicantPanel({ view, requests, setRequests, updateRequ
       </div>
       {isModalOpen && <NewRequestModal onClose={() => setIsModalOpen(false)} onSubmit={handleSubmit} />}
       {viewModalData && <ViewRequestModal data={viewModalData} editable={canEdit(viewModalData)} onClose={() => setViewModalData(null)} onView={setViewingGuide} onEdit={(request) => { setViewModalData(null); setEditingGuide(request); }} onSend={async request=>{if(await updateRequest(request.id,'PENDIENTE_JEFATURA','Responsable','Combo enviado a revisión de Jefatura'))setViewModalData(null);}} />}
-      {viewingGuide && <GuideViewer data={viewingGuide} onClose={() => setViewingGuide(null)} />}
-      {editingGuide && <GuideViewer editable data={editingGuide} onClose={() => setEditingGuide(null)}
+      {viewingGuide && <GuideViewer maskHeader data={viewingGuide} onClose={() => setViewingGuide(null)} />}
+      {editingGuide && <GuideViewer maskHeader editable data={editingGuide} onClose={() => setEditingGuide(null)}
         onSaved={itemId => onWorkbookSaved(editingGuide.id, itemId)}
         onSubmit={editingGuide.guideId ? undefined : async itemId => {
           const ok = await updateRequest(editingGuide.id, 'PENDIENTE_JEFATURA', 'Responsable', 'Nueva versión enviada a revisión de Jefatura', '', itemId);

@@ -18,7 +18,7 @@ function previewUrl(url, sheet, address) {
   return link.toString();
 }
 
-export default function GuideViewer({data, onClose, editable=false, onSaved, onSubmit}) {
+export default function GuideViewer({data, onClose, editable=false, onSaved, onSubmit, maskHeader=false}) {
   const [book,setBook] = useState(null);
   const [sheet,setSheet] = useState('');
   const [reload,setReload] = useState(0);
@@ -39,6 +39,8 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
     return () => controller.abort();
   },[data.dbId,data.guideId,editable,sheet,reload]);
   const pending = Object.values(changes);
+  const displayedSheet = book?.sheet && maskHeader ? {...book.sheet,headerMasked:true} : book?.sheet;
+  const batch = book?.batch || (maskHeader && book?.sheet?.name===book?.sheets?.[0] && book.sheet.cells.find(cell=>cell.address==='G4') ? {sheet:book.sheet.name,value:book.sheet.cells.find(cell=>cell.address==='G4').value,preview:true} : null);
   const rowEditing = editable && book?.rowEditing && !book.sheet.protected;
   function change(address,cell,value) {
     setNotice('');
@@ -60,8 +62,8 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
     setNotice('');
     setChanges(current=>{
       const next={...current};
-      if(value===book.batch.value) delete next['batch:G4'];
-      else next['batch:G4']={sheet:book.batch.sheet,address:'G4',value,type:'batch'};
+      if(value===batch.value) delete next['batch:G4'];
+      else next['batch:G4']={sheet:batch.sheet,address:'G4',value,type:batch.preview?'number':'batch'};
       return next;
     });
   }
@@ -120,7 +122,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
       </header>
       {error && <div role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error} {!book && <button className="underline" onClick={()=>setReload(n=>n+1)}>Reintentar</button>}</div>}
       {notice && <p role="status" className="bg-emerald-50 px-5 py-2 text-sm text-emerald-800">{notice}</p>}
-      {editable && book?.batch && <label className="flex items-center gap-3 border-b bg-slate-50 px-5 py-2 text-sm font-medium text-slate-700">Tamaño de lote <input aria-label="Tamaño de lote" inputMode="decimal" disabled={busy} value={changes['batch:G4']?.value ?? book.batch.value} onChange={event=>changeBatch(event.target.value)} className="w-36 rounded border bg-white px-2 py-1" /><span className="text-xs font-normal text-slate-500">Se actualiza al guardar.</span></label>}
+      {editable && batch && <label className="flex items-center gap-3 border-b bg-slate-50 px-5 py-2 text-sm font-medium text-slate-700">Tamaño de lote <input aria-label="Tamaño de lote" inputMode="decimal" disabled={busy} value={changes['batch:G4']?.value ?? batch.value} onChange={event=>changeBatch(event.target.value)} className="w-36 rounded border bg-white px-2 py-1" /><span className="text-xs font-normal text-slate-500">Se actualiza al guardar.</span></label>}
       {book ? editable ? <>
         {rowEditing && <div className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-5 py-2 text-sm" aria-label="Edición de filas">
           <button type="button" disabled={busy || selectedRow===null || pending.length>0}
@@ -131,7 +133,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
             {pending.length ? 'Guarda los cambios pendientes antes de editar filas.' : selectedRow===null ? 'Selecciona el número de una fila a partir de la 10.' : `Fila ${selectedRow} seleccionada`}
           </span>
         </div>}
-        <WorksheetGrid key={book.sheet.name} sheet={book.sheet} changes={changes} onChange={change} onImageChange={changeImage}
+        <WorksheetGrid key={book.sheet.name} sheet={displayedSheet} changes={changes} onChange={change} onImageChange={changeImage}
           busy={busy} selectedRow={selectedRow} onSelectRow={rowEditing ? setSelectedRow : undefined} firstEditableRow={firstEditableRow}/>
         <div className="flex flex-wrap items-center gap-1 border-t bg-slate-50 px-3 py-1.5">
           {book.sheets.map(name=><button key={name} aria-pressed={name===book.sheet.name} disabled={busy || pending.length>0}
@@ -139,7 +141,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
           <span role="status" className="ml-auto text-xs text-slate-600">{book.sheet.protected?'Hoja protegida':pending.length?'Guarda para cambiar de hoja.':'Haz clic en una celda para editarla.'}</span>
         </div>
       </> : book.sheet ? <>
-        <WorksheetGrid key={book.sheet.name} sheet={book.sheet} readOnly changes={{}} />
+        <WorksheetGrid key={book.sheet.name} sheet={displayedSheet} readOnly changes={{}} />
         <nav className="flex gap-1 overflow-x-auto border-t bg-white px-3 py-2">{book.sheets.map(name=><button key={name} onClick={()=>setSheet(name)} className="rounded px-3 py-1 text-sm">{name}</button>)}</nav>
       </> : <div className="relative flex-1 overflow-hidden"><iframe title={'Excel · '+data.guide} src={previewUrl(book.webUrl)} className="absolute inset-x-0 top-0 w-full border-0" style={{height:'calc(100% + 32px)'}}/></div> : !error && <p className="p-5 text-sm">Abriendo la guía…</p>}
     </div>
