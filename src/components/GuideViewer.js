@@ -40,7 +40,7 @@ export default function GuideViewer({data, onClose, editable=false, onSaved, onS
   },[data.dbId,data.guideId,editable,sheet,reload]);
   const pending = Object.values(changes);
   const displayedSheet = book?.sheet && maskHeader ? {...book.sheet,headerMasked:true} : book?.sheet;
-  const batch = book?.batch || (maskHeader && book?.sheet?.name===book?.sheets?.[0] && book.sheet.cells.find(cell=>cell.address==='G4') ? {sheet:book.sheet.name,value:book.sheet.cells.find(cell=>cell.address==='G4').value,preview:true} : null);
+  const batch = book?.batch || (maskHeader && book?.sheet && book.sheet.name===book.sheets?.[0] && book.sheet.cells.find(cell=>cell.address==='G4') ? {sheet:book.sheet.name,value:book.sheet.cells.find(cell=>cell.address==='G4').value,preview:true} : null);
   const rowEditing = editable && book?.rowEditing && !book.sheet.protected;
   function change(address,cell,value) {
     setNotice('');

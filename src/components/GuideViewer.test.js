@@ -3,6 +3,22 @@ import {createRoot} from 'react-dom/client';
 import {Simulate} from 'react-dom/test-utils';
 import GuideViewer from './GuideViewer';
 
+test('muestra la carga del visor de responsable mientras llega la guía', async()=>{
+  global.IS_REACT_ACT_ENVIRONMENT=true;
+  const host=document.createElement('div');
+  document.body.appendChild(host);
+  const root=createRoot(host), previousFetch=global.fetch;
+  global.fetch=jest.fn(()=>new Promise(()=>{}));
+  try {
+    await act(async()=>root.render(<GuideViewer maskHeader editable data={{dbId:'123',guide:'Guía.xlsx'}}/>));
+    expect(host.textContent).toContain('Abriendo la guía');
+  } finally {
+    await act(async()=>root.unmount());
+    host.remove();
+    global.fetch=previousFetch;
+  }
+});
+
 test('escribe directamente en una celda y envía a revisión el archivo guardado',async()=>{
   global.IS_REACT_ACT_ENVIRONMENT=true;
   global.ResizeObserver=class {observe(){} disconnect(){}};
