@@ -90,3 +90,32 @@ body {
 .applicant-actions button:first-child { border:1px solid #00999a; background:white; color:#00676b; }
 .applicant-actions button:nth-child(2) { background:#007d80; color:white; }
 @media(max-width:900px) { .applicant-heading { align-items:flex-start; flex-direction:column; } .applicant-page > .relative.mb-4.flex input { width:230px; } }
+
+/* Bandeja de ASC */
+.asc-page { width:100%; max-width:none; }
+.dashboard-main .asc-page h2 { font-size:clamp(32px,2.7vw,48px); line-height:1.08; letter-spacing:-.035em; }
+.asc-page > div:first-child p { color:#576c89; font-size:18px; line-height:1.5; }
+.asc-page .dashboard-cards { margin:28px 0 34px; gap:24px; }
+.asc-page .dashboard-card { min-height:116px; padding:22px 26px; border-radius:17px; }
+.asc-page .dashboard-card.amber { background:#fffdf8; border-color:#eee7dc; }
+.asc-page .dashboard-card.teal { background:#f3fcfb; border-color:#d9eeee; }
+.asc-page .dashboard-card.violet { background:#f9f7ff; border-color:#e7dffd; }
+.asc-page .dashboard-card-icon { width:68px; height:68px; flex-shrink:0; }
+.asc-page .dashboard-card > span:last-child { border-left:2px solid #d6e9ed; padding-left:20px; }
+.asc-page .dashboard-card.amber > span:last-child { border-color:#eedab4; }
+.asc-page .dashboard-card.violet > span:last-child { border-color:#d6c9f7; }
+.asc-page .dashboard-card-label { font-size:16px; }
+.asc-page .dashboard-card strong { font-size:36px; }
+.asc-page .dashboard-toolbar { margin-bottom:28px; }
+.asc-page .dashboard-toolbar input { width:min(540px,32vw); height:50px; padding-left:48px; background:#f8fafd; font-size:15px; }
+.asc-page .dashboard-toolbar .relative > svg { left:16px; top:16px; width:20px; height:20px; color:#092c55; }
+.asc-page .dashboard-toolbar .relative.mb-4.flex > button { height:50px; min-width:160px; justify-content:center; font-size:15px; }
+.asc-page .dashboard-primary { padding:14px 24px; font-size:16px; border-radius:12px; }
+.asc-table { border-color:#d9e4ee; border-radius:14px; }
+.asc-table table { min-width:950px; }
+.asc-table thead { background:#eaf2f9; }
+.asc-table thead th { text-transform:none; font-size:16px; padding:17px 20px; }
+.asc-table tbody td { padding:15px 20px; font-size:15px; }
+.asc-table tbody tr { height:62px; }
+.asc-table .dashboard-view { min-width:82px; font-size:13px; }
+@media(max-width:1050px) { .asc-page .dashboard-toolbar input { width:230px; } }
