@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Eye, XCircle, FileEdit } from 'lucide-react';
+import { Plus, Eye, XCircle, FileEdit, FileText } from 'lucide-react';
 import StatusBadge, { SignatureStatus } from './StatusBadge';
 import FilterBar, { useFilters } from './FilterBar';
 import GuideViewer from './GuideViewer';
@@ -29,20 +29,20 @@ export default function ApplicantPanel({ view, requests, setRequests, updateRequ
   };
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex justify-between items-end mb-6">
+    <div className="applicant-page">
+      <div className="applicant-heading flex justify-between items-end mb-6">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 mb-1">{isHistory ? 'Historial' : 'Mis solicitudes'}</h2>
-          <p className="text-slate-500 text-sm">{isHistory ? 'Solicitudes aprobadas técnicamente, rechazadas o canceladas.' : 'Consulta el estado de tus solicitudes y edita las guías disponibles.'}</p>
+          <p className="text-slate-500 text-sm">{isHistory ? 'Solicitudes aprobadas técnicamente, rechazadas o canceladas.' : 'Gestiona y da seguimiento a las guías de producción que has solicitado.'}</p>
         </div>
         {!isHistory && <button onClick={() => setIsModalOpen(true)} className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"><Plus size={16} /> Nueva Solicitud</button>}
       </div>
       <FilterBar filters={filters} setFilters={setFilters} rows={visibleRequests} />
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="applicant-table bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table className="w-full text-left text-sm text-slate-600">
           <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-slate-200">
             <tr>
-              <th className="px-6 py-4">ID</th>
+              <th className="px-6 py-4">Solicitud</th>
               <th className="px-6 py-4">Guía</th>
               <th className="px-6 py-4">Fecha</th>
               <th className="px-6 py-4">Tipo</th>
@@ -55,19 +55,19 @@ export default function ApplicantPanel({ view, requests, setRequests, updateRequ
               <tr><td colSpan="6" className="px-6 py-14 text-center"><p className="text-sm font-semibold text-slate-600">{isHistory ? 'No hay solicitudes en el historial.' : 'No hay solicitudes en curso.'}</p></td></tr>
             ) : filtered.map(req => (
               <tr key={req.id} className="hover:bg-slate-50 transition-colors">
-                <td className="px-6 py-4 font-medium text-slate-900">{req.id}</td>
+                <td className="px-6 py-4 font-medium text-slate-900"><span className="request-code"><FileText size={20}/>{req.id}</span></td>
                 <td className="px-6 py-4">{req.guide}</td>
                 <td className="px-6 py-4">{req.date}</td>
                 <td className="px-6 py-4">
                   <span className="bg-slate-100 text-slate-700 px-2 py-1 rounded text-xs font-medium">{req.type}</span>
                 </td>
                 <td className="px-6 py-4"><div className="flex flex-col items-start gap-1"><StatusBadge status={req.stage} />{isHistory && req.stage==='APROBADA_TECNICA' && <SignatureStatus step={req.signatureStep}/>}</div></td>
-                <td className="px-6 py-4 text-center">
+                <td className="px-6 py-4 text-center"><div className="applicant-actions">
                   <button onClick={() => setViewModalData(req)} className="text-blue-600 hover:text-blue-800 flex items-center justify-center gap-1 text-xs font-medium mx-auto bg-blue-50 px-3 py-1.5 rounded-md hover:bg-blue-100 transition-colors">
                     <Eye size={14} /> Ver
                   </button>
                   {!isHistory && canEdit(req) && <button onClick={() => req.guides?.length ? setViewModalData(req) : setEditingGuide(req)} className="mt-2 mx-auto flex items-center justify-center gap-1 rounded-md bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"><FileEdit size={14} /> {req.guides?.length?'Editar guías':'Editar guía'}</button>}
-                </td>
+                </div></td>
               </tr>
             ))}
           </tbody>
