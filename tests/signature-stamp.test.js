@@ -35,3 +35,21 @@ test('rechaza una guía sin los recuadros esperados',async()=>{
   const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Guía']]),'Hoja');
   await assert.rejects(stampSignature(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),'Elaborador',[{display_name:'Ana',signed_at:'2026-11-25T18:00:00Z'}]),/áreas de firma/);
 });
+test('la última firma fija la fecha de autorización en hora peruana y actualiza las demás hojas',async t=>{
+  const fs=require('node:fs');
+  const filename='C:/Users/molin/Downloads/GUIA DE REFERENCIA.xlsx';
+  if(!fs.existsSync(filename)) return t.skip('Guía de referencia no disponible');
+  const members=[
+    {step:'Elaborador',display_name:'Ana',signed_at:'2026-12-01T20:00:00Z'},
+    {step:'Revision',display_name:'Luis',signed_at:'2026-12-01T21:00:00Z'},
+    {step:'Aprobacion',display_name:'María',signed_at:'2026-12-02T03:30:00Z'}
+  ];
+  const original=fs.readFileSync(filename);
+  const intermediate=await decorateRouteWorkbook(original,members.map((m,i)=>i===2?{...m,signed_at:null}:m));
+  assert.equal(openWorkbook(intermediate).inspect('1').cells.find(c=>c.address==='I5').value,'XX/XX/XXXX');
+  const completed=await decorateRouteWorkbook(original,members);
+  const book=openWorkbook(completed);
+  assert.equal(book.inspect('1').cells.find(c=>c.address==='I5').value,'01/12/2026');
+  assert.equal(book.inspect('2').cells.find(c=>c.address==='H5').value,'01/12/2026');
+  assert.deepEqual(fs.readFileSync(filename),original);
+});
