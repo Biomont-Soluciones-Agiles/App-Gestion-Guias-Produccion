@@ -3,7 +3,7 @@ import { ClipboardList, History, LogOut, SearchCheck, Settings, Headphones, PenT
 
 const navigation = {
   Responsable: [{ id: 'main', label: 'Mis solicitudes', icon: ClipboardList }, { id: 'signatures', label: 'Mis firmas', icon: PenTool }, { id: 'history', label: 'Historial', icon: History }],
-  ASC: [{ id: 'main', label: 'Solicitudes iniciales', icon: ClipboardList }, { id: 'technical', label: 'Revisión técnica', icon: SearchCheck }, { id: 'signature_routes', label: 'Rutas de firma', icon: PenTool }, { id: 'temporaries', label: 'Guías temporales', icon: ClipboardList }, { id: 'signatures', label: 'Mis firmas', icon: PenTool }, { id: 'history', label: 'Historial de decisiones', icon: History }, { id: 'settings', label: 'Configuración funcional', icon: Settings }],
+  ASC: [{ id: 'main', label: 'Solicitudes iniciales', icon: ClipboardList }, { id: 'technical', label: 'Revisión técnica', icon: SearchCheck }, { id: 'signature_routes', label: 'Rutas de firma', icon: PenTool }, { id: 'signatures', label: 'Mis firmas', icon: PenTool }, { id: 'history', label: 'Historial de decisiones', icon: History }, { id: 'temporaries', label: 'Guías temporales', icon: ClipboardList }, { id: 'settings', label: 'Configuración funcional', icon: Settings }],
   Participante: [{ id: 'main', label: 'Firmas pendientes', icon: ClipboardList }],
   Jefatura: [{ id: 'main', label: 'Revisiones pendientes', icon: ClipboardList }, { id: 'signatures', label: 'Mis firmas', icon: PenTool }, { id: 'history', label: 'Historial de revisiones', icon: History }]
 };
@@ -19,17 +19,15 @@ export default function SideNav({ currentRole, displayName, displayRole, activeV
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
-  return <aside className="flex min-h-screen w-[260px] shrink-0 flex-col justify-between bg-[#003945] px-4 py-6 text-white max-md:w-[210px]">
+  return <aside className="app-sidebar flex min-h-screen w-[260px] shrink-0 flex-col justify-between px-4 py-6 text-white max-md:w-[210px]">
     <div>
-      <div className="flex items-center gap-3 px-1 pb-8">
-        <img src="/biomont.png" alt="Biomont" className="h-auto w-[105px] shrink-0" />
-        <span aria-hidden="true" className="h-9 w-px bg-white/40" />
-        <p className="text-sm font-bold leading-tight">Guías de<br />Producción</p>
+      <div className="flex items-center px-5 pb-10 pt-1">
+        <img src="/biomont.png" alt="Biomont" className="h-auto w-[165px] shrink-0" />
       </div>
       <nav aria-label="Navegación principal" className="space-y-1.5">
         {navigation[currentRole].map(({ id, label, icon: Icon }) => <button key={id} onClick={() => onNavigate(id)}
           aria-current={activeView === id ? 'page' : undefined}
-          className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors ${activeView === id ? 'bg-[#0867e8] font-semibold text-white shadow-sm' : 'font-medium text-white/85 hover:bg-white/10 hover:text-white'}`}>
+          className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors ${activeView === id ? 'bg-[#008b8c] font-semibold text-white shadow-sm' : 'font-medium text-white/85 hover:bg-white/10 hover:text-white'}`}>
           <Icon size={18} className="shrink-0" />{label}
         </button>)}
         <a href="https://laboratoriosbiomont.with16.glpi-network.cloud/" target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"><Headphones size={18} />Ayuda y soporte</a>
