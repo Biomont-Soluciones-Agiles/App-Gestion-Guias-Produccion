@@ -11,6 +11,8 @@ export default function FunctionalSettings() {
   const [tab,setTab]=useState('licencias');
   const [rows,setRows]=useState([]);
   const [query,setQuery]=useState('');
+  const [assignedQuery,setAssignedQuery]=useState('');
+  const [assignedLicense,setAssignedLicense]=useState('');
   const [users,setUsers]=useState([]);
   const [selected,setSelected]=useState(null);
   const [license,setLicense]=useState('Emisor');
@@ -50,6 +52,8 @@ export default function FunctionalSettings() {
       await refresh();
     } catch(e){setError(e.message);} finally{setBusy(false);}
   }
+  const normalize=value=>String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const filteredLicenses=rows.filter(row=>normalize(`${row.display_name || ''} ${row.email || ''}`).includes(normalize(assignedQuery.trim())) && (!assignedLicense || row.license_type===assignedLicense));
   return <section className="mx-auto max-w-5xl">
     <h2 className="text-2xl font-bold text-slate-800">Configuración funcional</h2>
     <div className="mt-5 flex gap-2 border-b border-slate-200">{[['licencias','Licencias'],['flujos','Flujos']].map(([value,label])=><button key={value} onClick={()=>setTab(value)} className={'px-4 py-3 text-sm font-semibold '+(tab===value?'border-b-2 border-blue-700 text-blue-700':'text-slate-600')}>{label}</button>)}</div>
@@ -66,7 +70,13 @@ export default function FunctionalSettings() {
         <button disabled={!selected || busy} className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy?'Guardando…':'Guardar'}</button>
       </form>
       <h3 className="mt-7 font-bold">Licencias asignadas</h3>
-      <div className="mt-3 overflow-auto rounded-xl border"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Usuario</th><th>Correo</th><th>Licencia</th></tr></thead><tbody>{rows.map(row=><tr key={row.email} className="border-t"><td className="p-3">{row.display_name}</td><td>{row.email}</td><td>{row.license_type}</td></tr>)}</tbody></table></div>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <label className="block text-sm font-semibold text-slate-700">Buscar colaborador<input aria-label="Buscar colaborador con licencia" value={assignedQuery} onChange={event=>setAssignedQuery(event.target.value)} placeholder="Nombre o correo" className="mt-1 block w-64 rounded-lg border border-slate-300 px-3 py-2 font-normal"/></label>
+        <label className="block text-sm font-semibold text-slate-700">Tipo de licencia<select aria-label="Filtrar licencias asignadas" value={assignedLicense} onChange={event=>setAssignedLicense(event.target.value)} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal"><option value="">Todas las licencias</option><option value="Emisor">Emisor</option><option value="Participante">Participante</option></select></label>
+        {(assignedQuery || assignedLicense) && <button type="button" onClick={()=>{setAssignedQuery('');setAssignedLicense('');}} className="rounded-lg border px-3 py-2 text-sm text-slate-700">Limpiar filtros</button>}
+      </div>
+      <p aria-live="polite" className="mt-3 text-sm text-slate-500">{filteredLicenses.length} {filteredLicenses.length===1?'licencia encontrada':'licencias encontradas'}</p>
+      <div className="mt-3 overflow-auto rounded-xl border"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Usuario</th><th>Correo</th><th>Licencia</th></tr></thead><tbody>{filteredLicenses.length ? filteredLicenses.map(row=><tr key={row.email} className="border-t"><td className="p-3">{row.display_name}</td><td>{row.email}</td><td>{row.license_type}</td></tr>) : <tr><td colSpan="3" className="p-6 text-center text-slate-500">No hay licencias que coincidan con la búsqueda.</td></tr>}</tbody></table></div>
     </> : <><h3 className="mt-6 font-bold">Participantes habilitados</h3><p className="mt-1 text-sm text-slate-500">Selecciona los pasos en los que cada participante puede intervenir.</p><div className="mt-4 overflow-auto rounded-xl border"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Usuario</th><th>Responsable de revisión</th><th>Aprobador</th><th></th></tr></thead><tbody>{rows.filter(r=>r.license_type==='Participante').map(row=><tr key={row.email} className="border-t"><td className="p-3">{row.display_name}</td><td><input aria-label={'Responsable de revisión para '+row.display_name} type="checkbox" checked={row.can_review} onChange={e=>setRows(current=>current.map(item=>item.email===row.email?{...item,can_review:e.target.checked}:item))}/></td><td><input aria-label={'Aprobador para '+row.display_name} type="checkbox" checked={row.can_approve} onChange={e=>setRows(current=>current.map(item=>item.email===row.email?{...item,can_approve:e.target.checked}:item))}/></td><td className="p-3"><button type="button" disabled={busy} onClick={()=>saveFlow(row)} className="rounded bg-blue-700 px-3 py-1.5 text-white disabled:opacity-50">Guardar</button></td></tr>)}</tbody></table></div></>}
   </section>;
 }
